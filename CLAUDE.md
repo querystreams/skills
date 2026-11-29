@@ -13,7 +13,9 @@ or the schema. This organization's schema is the truth; your prior knowledge of 
    `si_state`. Every database listed is queryable, whatever its capture state. An API connector (Stripe,
    Shopify, HubSpot, YouTube…) whose database carries `sync_state: initial_sync_running` or
    `waiting_on_provider` is still filling its tables from the vendor's API: an empty or short result there
-   means "not synced yet", not "no data" — say so, and offer to retry once the sync has finished.
+   means "not synced yet", not "no data" — say so, and offer to retry once the sync has finished. A connector
+   with a problem carries a `failure` block (paused, unreachable, or some tables failing); section 7 says how
+   to read it.
 2. `qs_get_connector_schema` — the tables of one database (`detail=domains` groups them by business area;
    large databases page). It does **not** return columns. When you know what you need but not the table's
    name — on any database above 40 tables, this is the normal case — call `qs_find_tables` with a few words,
@@ -241,8 +243,49 @@ switched teaching off, and `notice` says which. Tell the user either once and do
 | `MCP_DATA_REALM_EXHAUSTED` / `MCP_USER_BYTES_CAP` / `MCP_USER_CALL_CAP` | the allowance or a cap is used up | stop and tell the user once; the message says how to raise it |
 | `MCP_RATE_LIMITED` | too many calls this minute | wait for `retry_after`, then continue |
 | `MCP_OUTPUT_TOO_LARGE` | one reply would exceed the plan's size cap | fewer columns or rows, or `hold=true` and query the held result |
+| `MCP_CONNECTOR_DATABASE_UNREACHABLE` / `MCP_CONNECTOR_AUTH_FAILED`, or `failure` on a connector in `qs_list_connectors` | the connector is paused, its database cannot be reached, or some of its tables fail to sync | read the `failure` block (below) and tell the user what to do; do not retry in a loop |
 
 Never retry an identical failing query. Every refusal already tells you what to change.
+
+### A connector with a problem
+
+`qs_list_connectors` puts a `failure` block on each connector that has a problem; a healthy connector has none.
+When several things are wrong it shows the most severe: paused, then unreachable, then the whole connector
+refused, then single tables. It names the cause, never a file, a folder or a row.
+
+- `scope`: `connector` — the whole connector is affected right now. `tables` — only the tables in `tables`
+  (at most 10; `tables_more` counts the rest) failed their last sync; the other tables sync as usual, and a
+  failed table still holds what its last good sync stored.
+- `who_must_act`: `customer` — the user (or their administrator) must change something: a key, a login, a
+  permission, a setting, a firewall rule, a folder. `theirs` — the provider's limit or outage, or a database
+  still waking: nothing to change, wait. `ours` — Query Streams must fix it: tell the user to contact Query Streams support.
+- `paused: true` — the Network Agent switched the connector off after its key was rejected again and again.
+  It stays off until a person fixes the key in Query Streams and switches the connector back on; nothing
+  restarts it by itself, and its queries are refused until then.
+- `next_try_at` — when the Network Agent tries the failed tables again (UTC). `since` — when the problem was
+  last seen (UTC).
+- `code`, by family:
+  - Sign-in, account and settings (`CREDENTIAL_REJECTED`, `PASSWORD_EXPIRED`, `RECONNECT_REQUIRED`,
+    `PERMISSION_MISSING`, `ACCOUNT_*`, `NOT_IN_PLAN`, `API_NOT_ENABLED`, `SETTING_*`): the connector's key,
+    login, permissions or settings must change. `PASSWORD_EXPIRED`: the password must be changed at the
+    database; entering it again does not help.
+  - Provider (`RATE_LIMITED`, `QUOTA_EXHAUSTED`, `PROVIDER_UNAVAILABLE`, `PROVIDER_ERROR`): the provider is
+    limiting or down, wait; `PROVIDER_ERROR` is a request of ours the provider refused.
+  - Network (`HOST_UNREACHABLE`, `TIMED_OUT`, `IP_NOT_ALLOWED`, `HOST_BLOCKED`, `ENCRYPTION_*`,
+    `CERTIFICATE_UNTRUSTED`): the path from the Network Agent's machine to the database, or its encryption
+    settings. `HOST_BLOCKED`: the server blocked the agent's address after failed connections; an
+    administrator must unblock it at the server, a firewall rule does not help.
+  - Database (`DATABASE_*`, `INSTANCE_NOT_FOUND` and the sign-in-mode codes): the database or instance the
+    connector names, or how it signs in; `DATABASE_WAKING` is a sleeping database starting up, wait.
+  - The Network Agent's machine (`FILE_*`, `FOLDER_*`, `SHARE_*`, `DRIVER_*`, `AGENT_*`): a file, folder,
+    share, driver or disk there; `AGENT_INTERNAL_ERROR` is ours.
+  - File contents (`FILES_*`): what the folder holds does not match the connector's file settings.
+  - Search Console (`GSC_*`): the site's access in Search Console.
+  - `code: null` or a code not listed here: go by `who_must_act`; Query Streams shows the full message on the
+    connector.
+
+Say in one sentence what is wrong and who must act. A paused or unreachable connector refuses its queries:
+do not run them again until the user says it is fixed.
 
 ### Stopping a query
 
@@ -353,4 +396,4 @@ result instead of re-running. When a reply carries a `capacity_low` note, pass i
 - Rely on a remembered list of connectors, databases or tables — `qs_list_connectors` and the schema tools are
   the only current source.
 
-<!-- querystreams-playbook v2026.11.15.1 -->
+<!-- querystreams-playbook v2026.11.28.1 -->
