@@ -4,7 +4,7 @@ description: Use this skill whenever Query Streams MCP tools (qs_list_connectors
 compatibility: Requires a Query Streams MCP connection (https://mcp.querystreams.com/mcp) with at least the Read and Run scopes.
 metadata:
   author: querystreams
-  version: "2026.12.01"
+  version: "2026.12.02"
   homepage: https://querystreams.com/docs/
 ---
 
@@ -385,8 +385,11 @@ result instead of re-running. When a reply carries a `capacity_low` note, pass i
 - A view or materialized view has no row estimate: its row count is a query (on a view, over its sources),
   not a stored figure. A database that holds only views is not empty (`view_count`). Views are not in `coverage_pct`.
 - `MCP_TABLE_NOT_FOUND` from `qs_get_table_schema` names the database and the schemas it looked in: the table was
-  not found there. It may sit under another schema or in another database; find it with `qs_find_tables` rather
-  than guessing a spelling. Asking again at once gives the same answer.
+  not found there. When the database's table names are at hand it ends with the closest names in that database and
+  the call that reads the first, and it names another database of the connector that has a table of that name:
+  try those first. Otherwise the table may sit under another schema or in another database; find it with
+  `qs_find_tables` rather than guessing a spelling. Asking again at once gives the same answer.
+  `MCP_DATABASE_NOT_FOUND` ends with the closest database names of the connector when some are close.
 - The row count you get is the plan's limit, not the table's size; `preview_limit_clamped` tells you it was
   clamped. Use `mode=shape` or an aggregate for the real figure.
 - The preview you see is not the held result: with `hold=true` the Network Agent keeps **every** row, so
@@ -422,4 +425,4 @@ result instead of re-running. When a reply carries a `capacity_low` note, pass i
 - Rely on a remembered list of connectors, databases or tables — `qs_list_connectors` and the schema tools are
   the only current source.
 
-<!-- querystreams-playbook v2026.12.01 -->
+<!-- querystreams-playbook v2026.12.02 -->
