@@ -172,6 +172,16 @@ the **Analyze** scope:
 Without Analyze, say once that an administrator can run Semantic Intelligence from Query Streams and continue
 with the live schema.
 
+### Views and materialized views
+
+The schema tools list views beside tables with `kind` = `view` or `materialized view` (absent on a table; a compact
+line starts with `view: `, a `qs_find_tables` hit ends with ` · view`; `view_count` on `qs_list_connectors`).
+Query a view like a table, but it has no row estimate or keys of its own, and Semantic Intelligence does not
+analyse it. On a captured view in a database `qs_profile_table` and `qs_data_freshness` answer `MCP_OBJECT_IS_VIEW`
+with the `qs_run_query` aggregate to run instead; `force_refresh=true` profiles it live anyway, which runs its whole
+query. The views Query Streams makes for File Set and API connectors are profiled and read like tables.
+`capture_note` on `qs_get_connector_schema` says when views were left out of a capture over the limit.
+
 ### What the organisation has taught
 
 People in the organisation teach Query Streams rules and meanings ("an order is closed when status is C or X").
@@ -237,6 +247,7 @@ switched teaching off, and `notice` says which. Tell the user either once and do
 | `MCP_AGENT_QUERY_ERROR … class=syntax` | the SQL is not valid for this engine | check the dialect table above |
 | `MCP_AGENT_NOT_CONNECTED` / `unstable` | the Network Agent is offline or reconnecting | tell the user; do not retry in a loop |
 | `MCP_QUERY_TIMEOUT` | the query ran past its time limit | narrow it (WHERE, fewer columns) or size it with `mode=shape` |
+| `MCP_AGENT_QUERY_ERROR … class=timeout` | the database stopped the statement at its time limit | narrow it (filter, fewer columns, aggregate on the server), or run it once more with a larger `timeout_seconds` (up to 300) |
 | `MCP_QUERY_CANCELLED` | somebody stopped the query before it finished (`qs_cancel_query`, or the list of running queries in Query Streams) | tell the user it was stopped; run it again only when asked |
 | `MCP_FEATURE_NOT_INCLUDED` | the plan does not include that capability | continue without it and tell the user once what it would add |
 | `MCP_SCOPE_REQUIRED` / `MCP_CONNECTOR_NOT_ALLOWED` | the key lacks that permission, or the connector is outside the app's approved set | tell the user which permission or connector to add; never work around it |
@@ -361,6 +372,11 @@ result instead of re-running. When a reply carries a `capacity_low` note, pass i
   statement runs and its rows are the same either way.
 - `si_state = not_captured` on a database is not an error: the schema tools answer from the live database
   (`live_schema`); `qs_get_si_status` / `qs_get_relationships` answer `MCP_DATABASE_NOT_CAPTURED` there by design.
+- A view or materialized view has no row estimate: its row count is a query (on a view, over its sources),
+  not a stored figure. A database that holds only views is not empty (`view_count`). Views are not in `coverage_pct`.
+- `MCP_TABLE_NOT_FOUND` from `qs_get_table_schema` names the database and the schemas it looked in: the table was
+  not found there. It may sit under another schema or in another database; find it with `qs_find_tables` rather
+  than guessing a spelling. Asking again at once gives the same answer.
 - The row count you get is the plan's limit, not the table's size; `preview_limit_clamped` tells you it was
   clamped. Use `mode=shape` or an aggregate for the real figure.
 - The preview you see is not the held result: with `hold=true` the Network Agent keeps **every** row, so
@@ -396,4 +412,4 @@ result instead of re-running. When a reply carries a `capacity_low` note, pass i
 - Rely on a remembered list of connectors, databases or tables — `qs_list_connectors` and the schema tools are
   the only current source.
 
-<!-- querystreams-playbook v2026.11.28.1 -->
+<!-- querystreams-playbook v2026.12.01 -->
