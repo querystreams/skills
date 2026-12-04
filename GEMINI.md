@@ -176,10 +176,13 @@ with the live schema.
 
 The schema tools list views beside tables with `kind` = `view` or `materialized view` (absent on a table; a compact
 line starts with `view: `, a `qs_find_tables` hit ends with ` · view`; `view_count` on `qs_list_connectors`).
+A Network Agent of the current version captures the views of every database engine except Microsoft Access, typed
+and with their columns; an older one captures base tables only, and a view is then read live.
 Query a view like a table, but it has no row estimate or keys of its own, and Semantic Intelligence does not
-analyse it. On a captured view in a database `qs_profile_table` and `qs_data_freshness` answer `MCP_OBJECT_IS_VIEW`
-with the `qs_run_query` aggregate to run instead; `force_refresh=true` profiles it live anyway, which runs its whole
-query. The views Query Streams makes for File Set and API connectors are profiled and read like tables.
+analyse it. On a captured view in a database `qs_profile_table` answers `MCP_OBJECT_IS_VIEW`, and so does
+`qs_data_freshness` on any view (an uncaptured one on a current agent), with the `qs_run_query` aggregate to run instead; `force_refresh=true` profiles it live anyway (from a sample of its
+rows on a current agent, by running its whole query on an older one: the answer says which). Relationship discovery
+skips views. The views Query Streams makes for File Set and API connectors are profiled and read like tables.
 `capture_note` on `qs_get_connector_schema` says when views were left out of a capture over the limit.
 
 ### What the organisation has taught
@@ -246,15 +249,16 @@ switched teaching off, and `notice` says which. Tell the user either once and do
 | `MCP_AGENT_QUERY_ERROR … class=unknown_column` | a column you named does not exist | use the column list in the message; re-read the table schema if it is not there |
 | `MCP_AGENT_QUERY_ERROR … class=syntax` | the SQL is not valid for this engine | check the dialect table above |
 | `MCP_AGENT_NOT_CONNECTED` / `unstable` | the Network Agent is offline or reconnecting | tell the user; do not retry in a loop |
-| `MCP_QUERY_TIMEOUT` | the query ran past its time limit | narrow it (WHERE, fewer columns) or size it with `mode=shape` |
-| `MCP_AGENT_QUERY_ERROR … class=timeout` | the database stopped the statement at its time limit | narrow it (filter, fewer columns, aggregate on the server), or run it once more with a larger `timeout_seconds` (up to 300) |
-| `MCP_QUERY_CANCELLED` | somebody stopped the query before it finished (`qs_cancel_query`, or the list of running queries in Query Streams) | tell the user it was stopped; run it again only when asked |
+| `MCP_QUERY_TIMEOUT` | the statement ran past its time limit (a failure while connecting is never this code) | narrow it (WHERE, fewer columns) or size it with `mode=shape` |
+| `MCP_AGENT_QUERY_ERROR … class=timeout` | the database stopped the statement at its time limit | narrow it (filter, fewer columns, aggregate on the server), or run it once more with a larger `timeout_seconds` (the message names the most you can ask for) |
+| `MCP_PLAN_QUERY_TIMEOUT` | the statement reached the time limit of the organization's plan; the answer names the seconds and, where there is one, the next plan and its seconds | narrow it (WHERE, fewer columns, aggregate on the server); a larger `timeout_seconds` does not help; tell the user what the answer names, and do not run the same statement again |
+| `MCP_QUERY_CANCELLED` | somebody stopped the query before it finished, or while it was still connecting (`qs_cancel_query`, or the list of running queries in Query Streams) | tell the user it was stopped; run it again only when asked |
 | `MCP_FEATURE_NOT_INCLUDED` | the plan does not include that capability | continue without it and tell the user once what it would add |
 | `MCP_SCOPE_REQUIRED` / `MCP_CONNECTOR_NOT_ALLOWED` | the key lacks that permission, or the connector is outside the app's approved set | tell the user which permission or connector to add; never work around it |
 | `MCP_DATA_REALM_EXHAUSTED` / `MCP_USER_BYTES_CAP` / `MCP_USER_CALL_CAP` | the allowance or a cap is used up | stop and tell the user once; the message says how to raise it |
 | `MCP_RATE_LIMITED` | too many calls this minute | wait for `retry_after`, then continue |
 | `MCP_OUTPUT_TOO_LARGE` | one reply would exceed the plan's size cap | fewer columns or rows, or `hold=true` and query the held result |
-| `MCP_CONNECTOR_DATABASE_UNREACHABLE` / `MCP_CONNECTOR_AUTH_FAILED`, or `failure` on a connector in `qs_list_connectors` | the connector is paused, its database cannot be reached, or some of its tables fail to sync | read the `failure` block (below) and tell the user what to do; do not retry in a loop |
+| `MCP_CONNECTOR_DATABASE_UNREACHABLE` / `MCP_CONNECTOR_AUTH_FAILED`, or `failure` on a connector in `qs_list_connectors` | the connector is paused, its database could not be connected to or refused the sign-in (the query did not run; the text names the code and who must act), or some of its tables fail to sync | read the `failure` block (below) and tell the user what to do; do not retry in a loop. When the answer carries `retry_after_s` (the text says "Try again in N seconds"), the Network Agent is leaving the database alone after repeated failed connections: wait that long, then try once; never at once |
 
 Never retry an identical failing query. Every refusal already tells you what to change.
 
@@ -275,6 +279,9 @@ refused, then single tables. It names the cause, never a file, a folder or a row
   restarts it by itself, and its queries are refused until then.
 - `next_try_at` — when the Network Agent tries the failed tables again (UTC). `since` — when the problem was
   last seen (UTC).
+- `backoff_until` (UTC, on a database entry, or on the connector row when no single database is named) — the
+  Network Agent is leaving that database alone after repeated failed connections; queries there are refused until
+  then. Wait for it, then try once.
 - `code`, by family:
   - Sign-in, account and settings (`CREDENTIAL_REJECTED`, `PASSWORD_EXPIRED`, `RECONNECT_REQUIRED`,
     `PERMISSION_MISSING`, `ACCOUNT_*`, `NOT_IN_PLAN`, `API_NOT_ENABLED`, `SETTING_*`): the connector's key,
@@ -288,6 +295,8 @@ refused, then single tables. It names the cause, never a file, a folder or a row
     administrator must unblock it at the server, a firewall rule does not help.
   - Database (`DATABASE_*`, `INSTANCE_NOT_FOUND` and the sign-in-mode codes): the database or instance the
     connector names, or how it signs in; `DATABASE_WAKING` is a sleeping database starting up, wait.
+    `CONNECTIONS_IN_USE`: every connection to the database was in use, so the statement was not sent; try again
+    when a running statement ends (`qs_list_running_queries`).
   - The Network Agent's machine (`FILE_*`, `FOLDER_*`, `SHARE_*`, `DRIVER_*`, `AGENT_*`): a file, folder,
     share, driver or disk there; `AGENT_INTERNAL_ERROR` is ours.
   - File contents (`FILES_*`): what the folder holds does not match the connector's file settings.
@@ -305,11 +314,15 @@ the user presses Stop, so a query nobody waits for any more can go on for minute
 
 - `qs_list_running_queries` shows what is running right now through MCP and the REST API, with each request id,
   connector, age and state (`scope=organization` shows everyone's; `can_stop` says which ones this key may stop).
-  No statement text is shown.
+  No statement text is shown. `caller_gone: true` means the request still runs on the Network Agent after its
+  caller stopped waiting; it is already stopping and leaves the list when the agent reports its end.
+  `agent_disconnected: true` means the agent's connection dropped while it ran. `phase` says where it is
+  (`connecting`, `executing`, `reading`, `holding`, `stopping`) when the agent says.
 - `qs_cancel_query request_id=…` stops one; `all=true` stops everything this key is running. The request id is
   also printed in every timeout and error text. The answer says what came of it: `stopped` (with `on_database`:
-  `confirmed`, `nothing_running` or `not_confirmed`), `already_finished`, `stop_sent` when the Network Agent
-  cannot report back, `not_running` when nothing with that id is running for this key's owner.
+  `confirmed`, `nothing_running` or `not_confirmed`), `already_finished`, `stopping` while the statement is still
+  ending on the database, `stop_sent` when the Network Agent cannot report back, `not_running` when nothing with
+  that id is running for this key's owner. A `caller_gone` request can be stopped again; the stop is sent once more.
 - When the user says stop, or a question is abandoned for a better one, stop the query that is still running
   before starting the next: a heavy statement left behind slows the database for everyone.
 - After `MCP_QUERY_TIMEOUT` the query has already been told to stop. Look at `qs_list_running_queries` before
@@ -415,4 +428,4 @@ result instead of re-running. When a reply carries a `capacity_low` note, pass i
 - Rely on a remembered list of connectors, databases or tables — `qs_list_connectors` and the schema tools are
   the only current source.
 
-<!-- querystreams-playbook v2026.12.02 -->
+<!-- querystreams-playbook v2026.12.04.1 -->
