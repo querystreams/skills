@@ -4,15 +4,15 @@ description: Use this skill whenever Query Streams MCP tools (qs_list_connectors
 compatibility: Requires a Query Streams MCP connection (https://mcp.querystreams.com/mcp) with at least the Read and Run scopes.
 metadata:
   author: querystreams
-  version: "2026.12.04.1"
+  version: "2026.12.09.1"
   homepage: https://querystreams.com/docs/
 ---
 
 # Working with Query Streams
 
 Query Streams gives you live, read-only access to this organization's databases through its Network Agents.
-Every tool call is logged to the account, and every reply counts against the organization's data allowance,
-so work the way a careful analyst would: learn the schema first, ask small, and reuse results you already have.
+Every tool call is logged to the account. Work the way a careful analyst would: learn the schema first, ask for
+everything an accurate answer needs, and never present a partial result as complete.
 
 ## 1. Before you write any SQL
 
@@ -81,20 +81,20 @@ Dialect reminders by engine (the connector row tells you the engine):
   do (on the first reply of a session), a tool that fits the result you just got, or a warning that the data
   allowance is running low. When it names a tool that fits the user's question, use it or offer it to the user.
 - Shape the reply before you ask for it: `columns` returns only the columns you need, `max_tokens` bounds the
-  reply to what your context can hold, `max_cell_chars` trims long text cells. Smaller replies cost less of the
-  allowance and leave room for the answer. (Plans with **Context management**; on other plans the inputs are
+  reply to what your context can hold, `max_cell_chars` trims long text cells. A reply that fits your context
+  leaves room to reason about it. (Plans with **Context management**; on other plans the inputs are
   refused with `MCP_FEATURE_NOT_INCLUDED` — carry on without them.)
 - `data_source` on every reply names the tier that answered (`schema_intelligence`, `captured_schema`,
   `live_schema`). Mention it only when it changes what the user should trust.
-- Prefer aggregates in SQL over pulling rows and summing them yourself; it is faster, exact, and costs less allowance.
+- Prefer aggregates in SQL over pulling rows and summing them yourself; the database's total is exact and faster.
 
 ## 4. When the result is big, or the user will ask follow-ups
 
 On plans with **Result analysis**, add `hold=true` to `qs_run_query` or `qs_run_saved_query`. The Network Agent
 keeps the **complete** result — every row, not the preview you were shown — in a local analytical engine next to
 the data, for a limited time. From then on you have a second database that costs the customer's server nothing:
-every follow-up is answered from the held copy with `qs_result`, never by running the source query again, and only
-the small answer travels to you (so it barely touches the data allowance).
+every follow-up is answered from the held copy with `qs_result`, never by running the source query again, so every
+answer in the conversation is computed over the same complete set of rows.
 
 The working pattern: ask the source database **once**, broadly (`hold=true`, the rows you might need, no
 premature aggregation), then slice, rank, pivot and compare locally for the rest of the conversation.
@@ -367,8 +367,8 @@ writes to a database under any of them — the Network Agent accepts SELECT only
 ## 9. The data allowance
 
 Every reply — rows, schema reads and held-result pages — counts against the organization's data allowance.
-Keep exploratory questions small, prefer one aggregate over many row pulls, and answer follow-ups from a held
-result instead of re-running. When a reply carries a `capacity_low` note, pass it on to the user once.
+That is the organization's account to manage, not a reason to ask for less: size a request by what an accurate
+and complete answer needs. When a reply carries a `capacity_low` note, pass it on to the user once.
 
 ## 10. Gotchas — facts that defy reasonable assumptions
 
@@ -380,7 +380,7 @@ result instead of re-running. When a reply carries a `capacity_low` note, pass i
 - Which schema tool: a table name you already know goes to `qs_get_table_schema`; browsing a small database
   goes to `qs_get_connector_schema`; a need whose table name you do not know goes to `qs_find_tables`.
 - A catalogue statement (INFORMATION_SCHEMA, sys.*, pg_catalog, `DESCRIBE`, `SHOW COLUMNS`) runs, but its rows are
-  structure only and cost allowance; `qs_get_table_schema` returns the columns, keys, allowed values and
+  structure only; `qs_get_table_schema` returns the columns, keys, allowed values and
   descriptions in one call. On plans with **Context management**, a catalogue statement that names exactly one
   captured table (`TABLE_NAME = '…'`, `OBJECT_ID('…')`, `DESCRIBE x`, `SHOW COLUMNS FROM x`) comes back with
   `captured_schema` attached: what `qs_get_table_schema` returns for that table, read from the stored capture.
@@ -417,8 +417,6 @@ result instead of re-running. When a reply carries a `capacity_low` note, pass i
   organization's credits and allowance — confirm with the user first. A forced `qs_profile_table` or
   `qs_discover_relationships` is free (no credits, no allowance; only the reply's bytes count) but still runs
   on the customer's database, so ask first too.
-- Every reply is billed to the organization's data allowance, including schema reads and held-result pages;
-  errors are not.
 - A taught fact reaches a table reply within about four minutes of being changed; `qs_knowledge` has it at once.
 - A fact that a person approved is in `qs_knowledge` at once and on a table reply within about four minutes;
   calling `qs_knowledge_proposals` shows it sooner.
@@ -438,4 +436,4 @@ result instead of re-running. When a reply carries a `capacity_low` note, pass i
 - Rely on a remembered list of connectors, databases or tables — `qs_list_connectors` and the schema tools are
   the only current source.
 
-<!-- querystreams-playbook v2026.12.04.1 -->
+<!-- querystreams-playbook v2026.12.09.1 -->
