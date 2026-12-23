@@ -4,7 +4,7 @@ description: Use this skill whenever Query Streams MCP tools (qs_list_connectors
 compatibility: Requires a Query Streams MCP connection (https://mcp.querystreams.com/mcp) with at least the Read and Run scopes.
 metadata:
   author: querystreams
-  version: "2026.12.09.1"
+  version: "2026.12.23.1"
   homepage: https://querystreams.com/docs/
 ---
 
@@ -305,8 +305,11 @@ refused, then single tables. It names the cause, never a file, a folder or a row
     administrator must unblock it at the server, a firewall rule does not help.
   - Database (`DATABASE_*`, `INSTANCE_NOT_FOUND` and the sign-in-mode codes): the database or instance the
     connector names, or how it signs in; `DATABASE_WAKING` is a sleeping database starting up, wait.
-    `CONNECTIONS_IN_USE`: every connection to the database was in use, so the statement was not sent; try again
-    when a running statement ends (`qs_list_running_queries`).
+    `CONNECTIONS_IN_USE`: no connection was free, so the statement was not sent. When the answer says the
+    database login, the database or the database server reached its connection limit, trying again at once does
+    not help: tell the user that their database administrator must raise that limit or close other programs that
+    use it, and run the query again only after they say it is done. Otherwise every connection to the database
+    was in use: try again when a running statement ends (`qs_list_running_queries`).
   - The Network Agent's machine (`FILE_*`, `FOLDER_*`, `SHARE_*`, `DRIVER_*`, `AGENT_*`): a file, folder,
     share, driver or disk there; `AGENT_INTERNAL_ERROR` is ours.
   - File contents (`FILES_*`): what the folder holds does not match the connector's file settings.
@@ -436,4 +439,4 @@ and complete answer needs. When a reply carries a `capacity_low` note, pass it o
 - Rely on a remembered list of connectors, databases or tables — `qs_list_connectors` and the schema tools are
   the only current source.
 
-<!-- querystreams-playbook v2026.12.09.1 -->
+<!-- querystreams-playbook v2026.12.23.1 -->
